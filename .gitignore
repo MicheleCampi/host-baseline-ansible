@@ -1,0 +1,7 @@
+# Real inventory and audit reports name real machines: never committed.
+inventory/hosts.yml
+inventory/host_vars/
+reports/
+*.retry
+.venv/
+.ansible/
