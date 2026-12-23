@@ -1,4 +1,6 @@
 # Pinned test toolchain (read 2026-12-23 from PyPI).
+# ansible-core 2.22 needs Python 3.13; on Python 3.12 (Ubuntu 24.04) use 2.21.7.
+# CI tests both (molecule job matrix).
 ansible-core==2.22.1
 ansible-lint==26.11.1
 molecule==26.12.0

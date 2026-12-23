@@ -10,14 +10,15 @@ no extra SSH path is opened. Every command is complete: copy and paste.
 df -h / && python3 --version && python3 -c "import apt" && echo python3-apt-ok
 ```
 
-Stop and ask if: less than 1 GB free, Python below 3.12 (the pinned
-ansible-core 2.22.1 needs 3.12; 2.17.14 also works with these roles, on
-Python 3.10 to 3.12), or `python3-apt-ok` is not printed.
+Stop and ask if: less than 1 GB free, Python below 3.12, or
+`python3-apt-ok` is not printed. ansible-core 2.22 needs Python 3.13; Ubuntu
+24.04 ships 3.12, so this runbook installs 2.21.7, the version CI tests on
+Python 3.12.
 
 ## 1. Get the code and a private Ansible
 
 ```bash
-cd ~ && gh repo clone MicheleCampi/host-baseline-ansible && cd host-baseline-ansible && python3 -m venv ~/.venvs/hba && ~/.venvs/hba/bin/pip install --quiet ansible-core==2.22.1 && ~/.venvs/hba/bin/ansible --version | head -1
+cd ~ && git clone https://github.com/MicheleCampi/host-baseline-ansible.git && cd host-baseline-ansible && python3 -m venv ~/.venvs/hba && ~/.venvs/hba/bin/pip install --quiet --no-cache-dir ansible-core==2.21.7 && ~/.venvs/hba/bin/ansible --version | head -1
 ```
 
 ## 2. Local inventory (git-ignored, never pushed)

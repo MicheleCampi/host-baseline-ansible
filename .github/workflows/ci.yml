@@ -42,19 +42,35 @@ jobs:
     # Throwaway Ubuntu 24.04 container with systemd: --check on a hand-made
     # host, converge, idempotence, verify (password refused, key works, sshd
     # reloaded not restarted, lockout guard, fail2ban counts, audit report).
+    # Two controllers: the newest ansible-core, and the one an Ubuntu 24.04
+    # LTS host can run with its own Python 3.12 (ansible-core 2.22 needs
+    # Python 3.13), which is what the working VM uses.
     needs: lint
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - python: "3.13"
+            ansible_core: "2.22.1"
+          - python: "3.12"
+            ansible_core: "2.21.7"
+    name: molecule (ansible-core ${{ matrix.ansible_core }}, Python ${{ matrix.python }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.13"
-      - name: Install the pinned toolchain
+          python-version: ${{ matrix.python }}
+      - name: Install the pinned toolchain with this ansible-core
+        env:
+          ANSIBLE_CORE: ${{ matrix.ansible_core }}
         run: |
-          pip install -r requirements-dev.txt
+          grep -v '^ansible-core==' requirements-dev.txt > /tmp/requirements.txt
+          pip install -r /tmp/requirements.txt "ansible-core==${ANSIBLE_CORE}"
+          ansible --version | head -1
           ansible-galaxy collection install -r requirements.yml
       - name: molecule test
         env:
