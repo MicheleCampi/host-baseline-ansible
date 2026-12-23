@@ -24,7 +24,7 @@ file exists on the soak host is not known; it is checked after the soak ends
 
 ## Decision
 
-One Ansible baseline, three small roles, applied the same way everywhere:
+One Ansible baseline, three small roles, to be applied the same way on every host:
 
 1. **Drop-in named `00-`**, so it is read first and wins. Proved in Molecule
    on a host built with the trap (a `50-cloud-init.conf` that says yes and a
@@ -54,7 +54,7 @@ One Ansible baseline, three small roles, applied the same way everywhere:
    logins never count as failures. While writing the test, a jail that showed
    0 failures turned out to be fail2ban's `ignoreself` (the host never bans
    its own addresses), not a broken journal match: the test turns
-   `ignoreself` off, production keeps it on.
+   `ignoreself` off, real hosts keep it on.
 7. **Updates without surprises.** Daily security upgrades, never an
    automatic reboot, and the container runtime (docker.io / docker-ce,
    containerd, runc) held back: its upgrade restarts the Docker daemon and
