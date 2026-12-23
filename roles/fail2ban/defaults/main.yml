@@ -1,0 +1,20 @@
+---
+# python3-systemd: the systemd backend reads the journal through it; without
+# it the jail does not start.
+fail2ban_packages:
+  - fail2ban
+  - python3-systemd
+
+fail2ban_jail_path: /etc/fail2ban/jail.d/sshd.local
+
+# Moderate values on purpose: the admin's mobile IP changes, so it cannot be
+# allow-listed, and key logins never produce failed attempts.
+fail2ban_sshd_maxretry: 5
+fail2ban_sshd_findtime: 10m
+fail2ban_sshd_bantime: 1h
+fail2ban_ignoreip:
+  - 127.0.0.1/8
+  - ::1
+# fail2ban's default: never ban the host's own addresses. Only the test
+# turns it off, to prove the jail counts failures coming from 127.0.0.1.
+fail2ban_ignoreself: true

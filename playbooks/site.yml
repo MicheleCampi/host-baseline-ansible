@@ -1,0 +1,27 @@
+---
+# Apply the baseline. First run on any real host: --check --diff (changes
+# nothing), and keep a second SSH session open during the first real run.
+- name: Apply the host baseline
+  hosts: all
+  become: true
+  pre_tasks:
+    - name: Look for python3-apt (the apt module needs it in --check mode)
+      ansible.builtin.stat:
+        path: /usr/lib/python3/dist-packages/apt
+      register: baseline_python_apt
+
+    - name: Stop early, with a clear message, if --check cannot read apt
+      ansible.builtin.assert:
+        that: baseline_python_apt.stat.exists or not ansible_check_mode
+        fail_msg: >-
+          --check needs python3-apt on the host (Ubuntu server images ship it).
+          Nothing was changed. Install python3-apt, then run --check again.
+        quiet: true
+  roles:
+    - role: ssh_hardening
+      tags: [ssh]
+    - role: fail2ban
+      tags: [fail2ban]
+    - role: unattended_upgrades
+      tags: [updates]
+      when: baseline_unattended_upgrades | default(true)

@@ -1,0 +1,12 @@
+---
+# Copy to inventory/hosts.yml (git-ignored) and keep only host ALIASES here.
+# The address, user and key of each alias live in your own ~/.ssh/config,
+# so no IP, user name or key path ever enters this repository.
+all:
+  children:
+    workstations:
+      hosts:
+        workstation:
+          # The account you log in with. The ssh_hardening role refuses to run
+          # unless this account has at least one key in authorized_keys.
+          ssh_hardening_login_user: root

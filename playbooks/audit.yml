@@ -1,0 +1,70 @@
+---
+# Read-only: every task reads, none writes on the host. Safe in any mode; it
+# also runs in --check. The report names the host's real settings, so it is
+# written on the control machine under reports/, which git ignores.
+- name: Audit what a host really runs before codifying it
+  hosts: all
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Read the effective sshd settings
+      ansible.builtin.command: /usr/sbin/sshd -T
+      register: audit_sshd
+      changed_when: false
+      check_mode: false
+
+    - name: List the sshd drop-in files
+      ansible.builtin.find:
+        paths: /etc/ssh/sshd_config.d
+        patterns: "*.conf"
+      register: audit_dropins
+
+    - name: Read the fail2ban sshd jail
+      ansible.builtin.command: fail2ban-client status sshd
+      register: audit_fail2ban
+      changed_when: false
+      check_mode: false
+      failed_when: false
+
+    - name: Read the apt configuration in use
+      ansible.builtin.command: apt-config dump
+      register: audit_apt
+      changed_when: false
+      check_mode: false
+
+    - name: List the listening TCP sockets
+      ansible.builtin.command: ss -Htln
+      register: audit_listen
+      changed_when: false
+      check_mode: false
+
+    - name: Read the firewall state (ufw), if installed
+      ansible.builtin.command: ufw status verbose
+      register: audit_ufw
+      changed_when: false
+      check_mode: false
+      failed_when: false
+
+    - name: Look for a pending reboot
+      ansible.builtin.stat:
+        path: /var/run/reboot-required
+      register: audit_reboot
+
+    - name: Make the local reports directory
+      ansible.builtin.file:
+        path: "{{ playbook_dir }}/../reports"
+        state: directory
+        mode: "0700"
+      delegate_to: localhost
+      become: false
+      run_once: true
+      check_mode: false
+
+    - name: Write the report on the control machine
+      ansible.builtin.template:
+        src: templates/audit-report.md.j2
+        dest: "{{ playbook_dir }}/../reports/{{ inventory_hostname }}-{{ ansible_facts.date_time.date }}.md"
+        mode: "0600"
+      delegate_to: localhost
+      become: false
+      check_mode: false

@@ -1,0 +1,8 @@
+---
+# Same guard as the service task: in --check mode on a host without fail2ban
+# there is no unit to reload yet.
+- name: Reload fail2ban
+  ansible.builtin.systemd_service:
+    name: fail2ban
+    state: reloaded
+  when: not (ansible_check_mode and fail2ban_install is changed)

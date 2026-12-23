@@ -1,0 +1,48 @@
+# Audit of {{ inventory_hostname }}, {{ ansible_facts.date_time.iso8601 }}
+
+Local file, never committed: it describes a real machine.
+
+## System
+
+- OS: {{ ansible_facts.distribution }} {{ ansible_facts.distribution_version }} ({{ ansible_facts.distribution_release }}), kernel {{ ansible_facts.kernel }}
+- CPUs: {{ ansible_facts.processor_vcpus }}, memory: {{ ansible_facts.memtotal_mb }} MB
+- Reboot pending: {{ audit_reboot.stat.exists }}
+{% for m in ansible_facts.mounts if m.mount == '/' %}
+- Root disk: {{ ((m.size_total - m.size_available) / m.size_total * 100) | round(1) }} % used, {{ (m.size_available / 1024**3) | round(1) }} GiB free
+{% endfor %}
+
+## SSH: drop-ins (read in this order, first value wins)
+
+{% for f in audit_dropins.files | sort(attribute='path') %}
+- {{ f.path }}
+{% endfor %}
+
+## SSH: effective values (sshd -T)
+
+{% for line in audit_sshd.stdout_lines if line.split(' ')[0] in ['passwordauthentication', 'kbdinteractiveauthentication', 'permitrootlogin', 'x11forwarding', 'maxauthtries', 'pubkeyauthentication', 'allowusers', 'port'] %}
+- {{ line }}
+{% endfor %}
+
+## fail2ban
+
+```
+{{ audit_fail2ban.stdout | default('') }}{{ audit_fail2ban.stderr | default('') }}
+```
+
+## Updates
+
+{% for line in audit_apt.stdout_lines if line is search('^(APT::Periodic|Unattended-Upgrade::(Automatic-Reboot|Package-Blacklist))') %}
+- {{ line }}
+{% endfor %}
+
+## Listening TCP sockets
+
+```
+{{ audit_listen.stdout }}
+```
+
+## Firewall (ufw)
+
+```
+{{ audit_ufw.stdout | default('') }}{{ audit_ufw.stderr | default('') }}
+```

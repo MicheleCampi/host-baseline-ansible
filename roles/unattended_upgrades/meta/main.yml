@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  author: Michele Campi
+  description: Daily security updates, no automatic reboot, container runtime held back
+  license: Apache-2.0
+  min_ansible_version: "2.17"
+  platforms:
+    - name: Ubuntu
+      versions: [noble, jammy]
+  galaxy_tags: [apt, updates, security]
+dependencies: []

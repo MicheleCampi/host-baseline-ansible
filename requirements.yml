@@ -1,0 +1,7 @@
+---
+# Only the test harness needs collections; the roles use ansible.builtin only.
+collections:
+  - name: community.docker
+    version: 5.4.2
+  - name: ansible.posix
+    version: 2.2.2

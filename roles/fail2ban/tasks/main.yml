@@ -1,0 +1,43 @@
+---
+- name: Install fail2ban
+  ansible.builtin.apt:
+    name: "{{ fail2ban_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  register: fail2ban_install
+
+- name: Write the sshd jail
+  ansible.builtin.template:
+    src: sshd.local.j2
+    dest: "{{ fail2ban_jail_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload fail2ban
+
+# In --check mode on a host without fail2ban there is no unit to look at yet:
+# skip instead of failing, the install above already shows the change.
+- name: Keep fail2ban enabled and running
+  ansible.builtin.systemd_service:
+    name: fail2ban
+    enabled: true
+    state: started
+  when: not (ansible_check_mode and fail2ban_install is changed)
+
+- name: Reload fail2ban now if the jail changed
+  ansible.builtin.meta: flush_handlers
+
+- name: Read the sshd jail status
+  ansible.builtin.command: fail2ban-client status sshd
+  register: fail2ban_status
+  changed_when: false
+  check_mode: false
+  when: not (ansible_check_mode and fail2ban_install is changed)
+
+- name: Prove the sshd jail is active
+  ansible.builtin.assert:
+    that: fail2ban_status.stdout is search('Total failed')
+    fail_msg: "The sshd jail is not active: {{ fail2ban_status.stdout | default('') }}"
+    quiet: true
+  when: fail2ban_status is not skipped
