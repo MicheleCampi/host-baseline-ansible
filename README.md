@@ -4,11 +4,15 @@
 
 One baseline, as code, for the Linux hosts around my platform repositories:
 key-only SSH, a fail2ban jail on the journal, and daily security updates
-without automatic reboots. It replaces two hardenings done by hand, in two
-different ways, on two machines: my working VM (a drop-in written by hand on
-2026-11-15) and the short-lived soak host of
+without automatic reboots. It is written to replace two hardenings done by
+hand, in two different ways, on two machines: my working VM (a drop-in written
+by hand on 2026-11-15) and the short-lived soak host of
 [eks-llm-inference-platform](https://github.com/MicheleCampi/eks-llm-inference-platform)
 (a drop-in written by cloud-init).
+
+Status (2026-12-23): tested in CI and checked with `--check --diff` on the
+real working VM (no SSH drift: the effective sshd values already match);
+not yet applied to any real host.
 
 How it is built: the code is written by an AI agent (Claude); I design,
 decide, review and merge every change, and I run it on my machines.
