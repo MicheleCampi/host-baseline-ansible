@@ -29,7 +29,9 @@ decide, review and merge every change, and I run it on my machines.
 
 All of it runs in CI on every pull request (`.github/workflows/ci.yml`):
 yamllint, ansible-lint with the `production` profile, and `molecule test` on
-an Ubuntu 24.04 container with systemd as PID 1. Also run by hand with
+an Ubuntu 24.04 container with systemd as PID 1, with two controllers:
+ansible-core 2.22.1 on Python 3.13, and 2.21.7 on Python 3.12 (what an
+Ubuntu 24.04 host runs with its own Python). Also run by hand with
 ansible-core 2.17.14 on Python 3.12 (check, converge, idempotence, verify).
 
 ## Layout
