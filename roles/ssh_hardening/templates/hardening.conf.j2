@@ -1,0 +1,6 @@
+# Managed by Ansible (host-baseline-ansible, role ssh_hardening).
+# Change the role variables, not this file: the next run puts it back.
+# Named 00- so sshd reads it first: for each keyword the first value wins.
+{% for keyword, value in ssh_hardening_settings.items() %}
+{{ keyword }} {{ value }}
+{% endfor %}

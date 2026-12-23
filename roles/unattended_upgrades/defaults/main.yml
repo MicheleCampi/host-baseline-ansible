@@ -1,0 +1,16 @@
+---
+# Security updates every day, never an automatic reboot: on a host that runs
+# experiments a reboot is an incident, not maintenance.
+unattended_upgrades_automatic_reboot: false
+
+# Held back from automatic upgrades: an upgrade of these restarts the Docker
+# daemon, and with it every kind node container on the host. They are
+# upgraded by hand, at a chosen time. Empty the list to upgrade them too.
+# Both packagings: Ubuntu's (docker.io) and Docker's own repository (docker-ce).
+unattended_upgrades_hold_back:
+  - docker.io
+  - docker-ce
+  - docker-ce-cli
+  - containerd
+  - containerd.io
+  - runc

@@ -1,0 +1,50 @@
+---
+# One throwaway Ubuntu 24.04 container with systemd as PID 1, so sshd,
+# fail2ban and the journal run as on a real host. Sequence: prepare puts the
+# host in the hand-made state (with the cloud-init trap), check runs the
+# playbook in --check on that unconverged host (what the first run on a real
+# machine does), then converge, idempotence (a second run changes nothing)
+# and verify.
+driver:
+  name: docker
+platforms:
+  - name: baseline-noble
+    image: host-baseline-test:noble
+    dockerfile: Dockerfile.j2
+    pre_build_image: false
+    command: /lib/systemd/systemd
+    privileged: true
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    tmpfs:
+      - /run
+      - /run/lock
+provisioner:
+  name: ansible
+  env:
+    ANSIBLE_ROLES_PATH: ${MOLECULE_PROJECT_DIRECTORY}/roles
+  playbooks:
+    converge: ../../playbooks/site.yml
+    check: ../../playbooks/site.yml
+  inventory:
+    host_vars:
+      baseline-noble:
+        ssh_hardening_login_user: root
+        # The host's own addresses are NOT ignored here, so verify can prove
+        # the jail counts failed logins coming from 127.0.0.1.
+        fail2ban_ignoreself: false
+        fail2ban_ignoreip: ["::1"]
+scenario:
+  test_sequence:
+    - destroy
+    - syntax
+    - create
+    - prepare
+    - check
+    - converge
+    - idempotence
+    - verify
+    - destroy
+verifier:
+  name: ansible

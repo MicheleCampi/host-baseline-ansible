@@ -1,0 +1,144 @@
+---
+- name: Verify the baseline from the outside
+  hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    # SSH
+    - name: Read the effective sshd settings
+      ansible.builtin.command: /usr/sbin/sshd -T
+      register: verify_sshd
+      changed_when: false
+
+    - name: The daemon uses every wanted value, despite the 50-cloud-init file
+      ansible.builtin.assert:
+        that:
+          - "'passwordauthentication no' in verify_sshd.stdout_lines"
+          - "'kbdinteractiveauthentication no' in verify_sshd.stdout_lines"
+          - "'permitrootlogin without-password' in verify_sshd.stdout_lines"
+          - "'x11forwarding no' in verify_sshd.stdout_lines"
+          - "'maxauthtries 3' in verify_sshd.stdout_lines"
+
+    - name: Try the same password login as in prepare
+      ansible.builtin.command: >-
+        sshpass -p probe-only-in-a-test-container
+        ssh -o StrictHostKeyChecking=no -o PubkeyAuthentication=no probe@127.0.0.1 true
+      register: verify_password_login
+      changed_when: false
+      failed_when: false
+
+    - name: Password login is refused, as D-0155 checked by hand
+      ansible.builtin.assert:
+        that:
+          - verify_password_login.rc != 0
+          - verify_password_login.stderr is search('Permission denied \(publickey\)')
+
+    - name: Log in as root with the key
+      ansible.builtin.command: >-
+        ssh -i /root/.ssh/molecule_key -o StrictHostKeyChecking=no -o BatchMode=yes root@127.0.0.1 true
+      changed_when: false
+
+    - name: Read the sshd unit now
+      ansible.builtin.systemd_service:
+        name: ssh
+      register: verify_ssh_unit
+
+    - name: Read the sshd PID recorded in prepare
+      ansible.builtin.slurp:
+        src: /root/.sshd-pid-before
+      register: verify_pid_before
+
+    - name: Same sshd process - the role reloaded, never restarted
+      ansible.builtin.assert:
+        that: (verify_pid_before.content | b64decode | trim) == (verify_ssh_unit.status.MainPID | string)
+
+    # Lockout guard
+    - name: Checksum of the drop-in before the guard test
+      ansible.builtin.stat:
+        path: /etc/ssh/sshd_config.d/00-hardening.conf
+      register: verify_dropin_before
+
+    - name: Run the role for a login user that has no key
+      block:
+        - name: Run ssh_hardening with ssh_hardening_login_user nokey
+          ansible.builtin.include_role:
+            name: ssh_hardening
+          vars:
+            ssh_hardening_login_user: nokey
+            ssh_hardening_settings:
+              PasswordAuthentication: "no"
+              MaxAuthTries: "2"
+        - name: Not reached if the guard works
+          ansible.builtin.set_fact:
+            verify_guard_tripped: false
+      rescue:
+        - name: The guard stopped the run
+          ansible.builtin.set_fact:
+            verify_guard_tripped: true
+
+    - name: Checksum of the drop-in after the guard test
+      ansible.builtin.stat:
+        path: /etc/ssh/sshd_config.d/00-hardening.conf
+      register: verify_dropin_after
+
+    - name: The guard stopped the run and changed nothing
+      ansible.builtin.assert:
+        that:
+          - verify_guard_tripped
+          - verify_dropin_before.stat.checksum == verify_dropin_after.stat.checksum
+
+    # fail2ban
+    - name: Three logins as a user that does not exist, from 127.0.0.1
+      ansible.builtin.command: >-
+        ssh -o StrictHostKeyChecking=no -o BatchMode=yes nosuchuser@127.0.0.1 true
+      register: verify_bad_login
+      changed_when: false
+      failed_when: verify_bad_login.rc == 0
+      loop: [1, 2, 3]
+
+    - name: Read the sshd jail until it counts them (the journal is read asynchronously)
+      ansible.builtin.command: fail2ban-client status sshd
+      register: verify_jail
+      changed_when: false
+      until: (verify_jail.stdout | regex_findall('Total failed:\s+(\d+)') | first | int) >= 3
+      retries: 15
+      delay: 2
+
+    - name: Not banned yet - 3 failures, maxretry is 5
+      ansible.builtin.assert:
+        that: verify_jail.stdout is search('Currently banned:\s+0')
+
+    # Updates
+    - name: Read the apt configuration
+      ansible.builtin.command: apt-config dump
+      register: verify_apt
+      changed_when: false
+
+    - name: Daily updates, no automatic reboot, container runtime held back
+      ansible.builtin.assert:
+        that:
+          - verify_apt.stdout is search('APT::Periodic::Unattended-Upgrade "1";')
+          - verify_apt.stdout is search('Unattended-Upgrade::Automatic-Reboot "false";')
+          - >-
+            verify_apt.stdout is search('Unattended-Upgrade::Package-Blacklist:: "docker.io";')
+
+# The read-only audit must run on a converged host and write its report on
+# the control machine only.
+- name: Run the read-only audit
+  ansible.builtin.import_playbook: ../../playbooks/audit.yml
+
+- name: Check the audit report
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Find today's report
+      ansible.builtin.find:
+        paths: "{{ playbook_dir }}/../../reports"
+        patterns: "baseline-noble-*.md"
+      register: verify_reports
+
+    - name: The report exists and shows the effective sshd values
+      ansible.builtin.assert:
+        that:
+          - verify_reports.matched == 1
+          - lookup('ansible.builtin.file', verify_reports.files[0].path) is search('passwordauthentication no')

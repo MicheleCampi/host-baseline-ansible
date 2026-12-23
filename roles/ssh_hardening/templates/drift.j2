@@ -1,0 +1,16 @@
+{# sshd -T prints lowercase keywords, and prints prohibit-password with its
+   older name without-password. Output: one entry per keyword whose
+   effective value differs from the wanted one, as YAML. #}
+{% set aliases = {'prohibit-password': 'without-password'} %}
+{% set effective = {} %}
+{% for line in ssh_hardening_after.stdout_lines %}
+{%   set parts = line.split(' ', 1) %}
+{%   if parts | length == 2 %}{% set _ = effective.update({parts[0]: parts[1]}) %}{% endif %}
+{% endfor %}
+{% set drift = {} %}
+{% for keyword, value in ssh_hardening_settings.items() %}
+{%   set wanted = aliases.get(value | string | lower, value | string | lower) %}
+{%   set now = effective.get(keyword | lower, 'unset') %}
+{%   if now != wanted %}{% set _ = drift.update({keyword: {'now': now, 'wanted': wanted}}) %}{% endif %}
+{% endfor %}
+{{ drift | to_json }}

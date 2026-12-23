@@ -1,0 +1,7 @@
+---
+# reload, never restart: SIGHUP makes sshd re-read its configuration and
+# keeps every open session, including the one Ansible is using.
+- name: Reload sshd
+  ansible.builtin.systemd_service:
+    name: "{{ ssh_hardening_service }}"
+    state: reloaded

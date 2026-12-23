@@ -1,0 +1,75 @@
+# host-baseline-ansible
+
+[![ci](https://github.com/MicheleCampi/host-baseline-ansible/actions/workflows/ci.yml/badge.svg)](https://github.com/MicheleCampi/host-baseline-ansible/actions/workflows/ci.yml)
+
+One baseline, as code, for the Linux hosts around my platform repositories:
+key-only SSH, a fail2ban jail on the journal, and daily security updates
+without automatic reboots. It replaces two hardenings done by hand, in two
+different ways, on two machines: my working VM (a drop-in written by hand on
+2026-11-15) and the short-lived soak host of
+[eks-llm-inference-platform](https://github.com/MicheleCampi/eks-llm-inference-platform)
+(a drop-in written by cloud-init).
+
+How it is built: the code is written by an AI agent (Claude); I design,
+decide, review and merge every change, and I run it on my machines.
+
+## What it proves, and how
+
+| Claim | Proved by |
+|---|---|
+| A drop-in named `90-*.conf` that says `PasswordAuthentication no` does **not** turn passwords off when cloud-init's `50-cloud-init.conf` says `yes`: sshd keeps the first value it reads | `molecule/default/prepare.yml`: builds exactly that host, then a password login **succeeds** and `sshd -T` shows `passwordauthentication yes` |
+| The role turns passwords off on that same host | `verify.yml`: `sshd -T` shows the five wanted values; the same password login gets `Permission denied (publickey)`; a key login as root works |
+| `--check` on an untouched host changes nothing and lists what would change | the `check` step runs before `converge` on the hand-made host and prints, from `sshd -T`, `PasswordAuthentication now yes, wanted no` (and the other two keywords) |
+| A second run changes nothing | Molecule `idempotence` |
+| sshd is reloaded, never restarted (open sessions survive) | `verify.yml`: same sshd PID before and after the run |
+| The role refuses to run if the login user has no key | `verify.yml`: runs the role for a user without `authorized_keys`; it stops at the preflight and the drop-in checksum is unchanged |
+| A bad sshd configuration is never loaded | `template ... validate: sshd -t -f %s`, then `sshd -t` on the whole configuration inside a `block`; the `rescue` puts the previous file back before any reload |
+| fail2ban counts failed logins, not just "runs" | `verify.yml`: three logins as a user that does not exist; the jail shows `Total failed: 3`, `Currently banned: 0` (maxretry 5) |
+| apt reads the update settings that were written | `apt-config dump` shows the daily upgrade, `Automatic-Reboot "false"` and the held-back container runtime |
+
+All of it runs in CI on every pull request (`.github/workflows/ci.yml`):
+yamllint, ansible-lint with the `production` profile, and `molecule test` on
+an Ubuntu 24.04 container with systemd as PID 1. Also run by hand with
+ansible-core 2.17.14 on Python 3.12 (check, converge, idempotence, verify).
+
+## Layout
+
+```
+playbooks/site.yml        apply the baseline (roles below)
+playbooks/audit.yml       read-only report of what a host really runs
+roles/ssh_hardening       00-hardening.conf, lockout guard, sshd -T proof
+roles/fail2ban            sshd jail on the systemd journal
+roles/unattended_upgrades daily security updates, no reboot, runtime held back
+molecule/default          the throwaway test host and its checks
+docs/adr/                 why each choice
+docs/runbook-first-run.md first run on a real machine: audit, then --check only
+```
+
+## Use
+
+```bash
+pip install -r requirements-dev.txt
+cp inventory/hosts.example.yml inventory/hosts.yml   # git-ignored: aliases only
+ansible-playbook playbooks/audit.yml                  # read-only
+ansible-playbook playbooks/site.yml --check --diff    # shows, changes nothing
+molecule test                                         # the full test, needs Docker
+```
+
+On a real machine, follow [docs/runbook-first-run.md](docs/runbook-first-run.md):
+the first real run happens only after the `--check` output has been read, with
+a second SSH session open.
+
+No address, user name or key of a real machine is in this repository: the
+inventory holds aliases resolved by your own `~/.ssh/config`, and audit
+reports are written under `reports/`, which git ignores.
+
+## Not here, on purpose
+
+- **A firewall role.** The admin's IP is mobile, so SSH cannot be limited by
+  source address; and on the working VM a firewall mistake would also cut
+  the only path to other hosts that accept SSH from it. It comes later, with
+  its own ADR and a console-access fallback, not as a default.
+- **Tool installation** (Docker, kind, Terraform...). Versions of those are
+  pinned per experiment in the platform repositories.
+
+License: Apache-2.0.

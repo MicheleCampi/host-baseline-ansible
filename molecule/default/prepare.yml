@@ -1,0 +1,91 @@
+---
+# Put the container in the state of a host hardened by hand, including the
+# trap: a 90- drop-in that sets PasswordAuthentication no, and a cloud-init
+# 50- drop-in that sets it to yes. sshd keeps the first value it reads, so the
+# 50- file wins and passwords stay ON. The last tasks prove that, before the
+# role runs.
+- name: Prepare a hand-hardened host with the cloud-init trap
+  hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Start sshd
+      ansible.builtin.systemd_service:
+        name: ssh
+        state: started
+        enabled: true
+
+    - name: Drop-in as cloud-init writes it when password login is allowed
+      ansible.builtin.copy:
+        dest: /etc/ssh/sshd_config.d/50-cloud-init.conf
+        content: "PasswordAuthentication yes\n"
+        mode: "0600"
+
+    - name: Drop-in as written by hand, named 90- (read AFTER 50-)
+      ansible.builtin.copy:
+        dest: /etc/ssh/sshd_config.d/90-hand.conf
+        content: |
+          PasswordAuthentication no
+          PermitRootLogin prohibit-password
+        mode: "0644"
+
+    - name: Reload sshd with the hand-made files
+      ansible.builtin.systemd_service:
+        name: ssh
+        state: reloaded
+
+    - name: Key pair for root, as the admin's key
+      ansible.builtin.command: ssh-keygen -q -t ed25519 -N "" -f /root/.ssh/molecule_key
+      args:
+        creates: /root/.ssh/molecule_key
+
+    - name: Authorize root's key
+      ansible.builtin.shell: cat /root/.ssh/molecule_key.pub > /root/.ssh/authorized_keys && chmod 600 /root/.ssh/authorized_keys
+      changed_when: true
+
+    - name: User with a password, to try password logins
+      ansible.builtin.user:
+        name: probe
+        shell: /bin/bash
+
+    - name: Set its password
+      ansible.builtin.command: chpasswd
+      args:
+        stdin: probe:probe-only-in-a-test-container
+      changed_when: true
+
+    - name: User without any key, for the lockout guard test
+      ansible.builtin.user:
+        name: nokey
+        shell: /bin/bash
+
+    - name: Read the sshd unit, to prove later that the role reloads and never restarts
+      ansible.builtin.systemd_service:
+        name: ssh
+      register: prepare_ssh_unit
+
+    - name: Record the sshd PID
+      ansible.builtin.copy:
+        dest: /root/.sshd-pid-before
+        content: "{{ prepare_ssh_unit.status.MainPID }}"
+        mode: "0600"
+
+    - name: Read the effective setting
+      ansible.builtin.command: /usr/sbin/sshd -T
+      register: prepare_sshd
+      changed_when: false
+
+    - name: Try a password login
+      ansible.builtin.command: >-
+        sshpass -p probe-only-in-a-test-container
+        ssh -o StrictHostKeyChecking=no -o PubkeyAuthentication=no probe@127.0.0.1 true
+      register: prepare_password_login
+      changed_when: false
+      failed_when: false
+
+    - name: The trap is real - the 90- file says no, yet passwords are accepted
+      ansible.builtin.assert:
+        that:
+          - "'passwordauthentication yes' in prepare_sshd.stdout_lines"
+          - prepare_password_login.rc == 0
+        fail_msg: The test host does not reproduce the trap; the test would prove nothing.

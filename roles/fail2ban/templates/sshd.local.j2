@@ -1,0 +1,9 @@
+# Managed by Ansible (host-baseline-ansible, role fail2ban).
+[sshd]
+enabled = true
+backend = systemd
+maxretry = {{ fail2ban_sshd_maxretry }}
+findtime = {{ fail2ban_sshd_findtime }}
+bantime = {{ fail2ban_sshd_bantime }}
+ignoreself = {{ fail2ban_ignoreself | ternary('true', 'false') }}
+ignoreip = {{ fail2ban_ignoreip | join(' ') }}

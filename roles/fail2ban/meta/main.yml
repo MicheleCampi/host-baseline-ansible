@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  author: Michele Campi
+  description: fail2ban sshd jail on the systemd journal
+  license: Apache-2.0
+  min_ansible_version: "2.17"
+  platforms:
+    - name: Ubuntu
+      versions: [noble, jammy]
+  galaxy_tags: [fail2ban, ssh, security]
+dependencies: []
