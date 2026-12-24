@@ -10,11 +10,12 @@ by hand on 2026-11-15) and the short-lived soak host of
 [eks-llm-inference-platform](https://github.com/MicheleCampi/eks-llm-inference-platform)
 (a drop-in written by cloud-init).
 
-Status (2026-12-23): tested in CI and checked with `--check --diff` on the
-real working VM (no SSH drift: the effective sshd values already match);
-not yet applied to any real host. The soak host playbook
-(`playbooks/soak-host.yml`, below) is tested in CI only: it has not run on a
-real VM yet.
+Status (2026-12-24): tested in CI, and applied to a real VM once:
+`playbooks/soak-host.yml` set up a new Hetzner VM created for the test
+(changed=11, then changed=0 on the second run), and every setting still held
+after a reboot. Results, and the bug that run found:
+[first real run](docs/evidence/2026-12-24-first-real-run.md). On my working
+VM only `--check --diff` has run (no SSH drift), nothing is applied there yet.
 
 How it is built: the code is written by an AI agent (Claude); I design,
 decide, review and merge every change, and I run it on my machines.
@@ -41,7 +42,7 @@ from cloud-init, so that the next soak VM is set up by this code instead.
 
 | Claim | Proved by |
 |---|---|
-| On a fresh VM where `90-soak.conf` says `no` and a `50-cloud-init.conf` says `yes`, passwords end up off | `molecule/soak-host/prepare.yml` builds that VM and shows `passwordauthentication yes`; `verify.yml` shows `no` and a root key login working. Whether the real soak host has that 50- file is not known yet: it is read only after the soak ends |
+| On a fresh VM where `90-soak.conf` says `no` and a `50-cloud-init.conf` says `yes`, passwords end up off | `molecule/soak-host/prepare.yml` builds that VM and shows `passwordauthentication yes`; `verify.yml` shows `no` and a root key login working. A new Hetzner VM has no 50- file (read on 2026-12-24), so this is the worst case, not the usual one; the running soak host is read only after its soak ends |
 | Docker is installed, enabled at boot, and runs containers (kind's nodes are containers) | `verify.yml`: the docker unit is `enabled` and `active`; `docker run` of `hello-world` pinned by digest prints its greeting |
 | The inotify limits kind needs are in force, not only written | the role reads `/proc/sys` after loading the file; `verify.yml`: `sysctl -n` shows 524288 and 512 |
 | What `run.sh` calls before its own installs is there | `verify.yml`: curl, sha256sum, jq, git, Python `yaml`, and a venv made in `/srv/soak` |
@@ -75,6 +76,7 @@ roles/soak_host           docker, inotify limits for kind, /srv/soak
 molecule/default          throwaway hand-hardened host and its checks
 molecule/soak-host        throwaway fresh VM, converged to a soak host
 docs/adr/                 why each choice
+docs/evidence/            what happened on real machines
 docs/runbook-first-run.md first run on a real machine: audit, then --check only
 ```
 
