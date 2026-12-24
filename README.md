@@ -25,7 +25,7 @@ decide, review and merge every change, and I run it on my machines.
 |---|---|
 | A drop-in named `90-*.conf` that says `PasswordAuthentication no` does **not** turn passwords off when cloud-init's `50-cloud-init.conf` says `yes`: sshd keeps the first value it reads | `molecule/default/prepare.yml`: builds exactly that host, then a password login **succeeds** and `sshd -T` shows `passwordauthentication yes` |
 | The role turns passwords off on that same host | `verify.yml`: `sshd -T` shows the five wanted values; the same password login gets `Permission denied (publickey)`; a key login as root works |
-| `--check` on an untouched host changes nothing and lists what would change | the `check` step runs before `converge` on the hand-made host and prints, from `sshd -T`, `PasswordAuthentication now yes, wanted no` (and the other two keywords) |
+| `--check` on an untouched host changes no configuration and lists what would change | the `check` step runs before `converge` on the hand-made host and prints, from `sshd -T`, `PasswordAuthentication now yes, wanted no` (and the other two keywords) |
 | A second run changes nothing | Molecule `idempotence` |
 | sshd is reloaded, never restarted (open sessions survive) | `verify.yml`: same sshd PID before and after the run |
 | The role refuses to run if the login user has no key | `verify.yml`: runs the role for a user without `authorized_keys`; it stops at the preflight and the drop-in checksum is unchanged |
@@ -46,7 +46,7 @@ from cloud-init, so that the next soak VM is set up by this code instead.
 | The inotify limits kind needs are in force, not only written | the role reads `/proc/sys` after loading the file; `verify.yml`: `sysctl -n` shows 524288 and 512 |
 | What `run.sh` calls before its own installs is there | `verify.yml`: curl, sha256sum, jq, git, Python `yaml`, and a venv made in `/srv/soak` |
 | Updates never reboot the host during a soak, and leave docker and containerd alone | `apt-config dump` as in the baseline |
-| `--check` on the fresh VM and a second run | the same `check` and `idempotence` steps as the default scenario |
+| `--check` on the fresh VM and a second run | the same `check` and `idempotence` steps as the default scenario. The test VM has no apt package lists, like a new Hetzner VM: the first real `--check` (2026-12-24) stopped there with `No package matching 'fail2ban'`, which CI had missed. The playbook now fetches the lists when a host has none, also in `--check`: that writes apt's cache, nothing else |
 
 The pinned binaries (kind, kubectl, cosign, helm, kustomize) are not
 installed here: `run.sh tools` installs them with their SHA-256, from
@@ -84,7 +84,7 @@ docs/runbook-first-run.md first run on a real machine: audit, then --check only
 pip install -r requirements-dev.txt
 cp inventory/hosts.example.yml inventory/hosts.yml   # git-ignored: aliases only
 ansible-playbook playbooks/audit.yml                  # read-only
-ansible-playbook playbooks/site.yml --check --diff    # shows, changes nothing
+ansible-playbook playbooks/site.yml --check --diff    # shows, changes no configuration
 molecule test                                         # the full test, needs Docker
 molecule test -s soak-host                            # fresh VM to soak host
 ```

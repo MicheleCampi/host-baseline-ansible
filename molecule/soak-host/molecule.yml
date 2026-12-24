@@ -1,6 +1,7 @@
 ---
-# A fresh Ubuntu 24.04 VM as it boots for the soak: only openssh, python3 and
-# root's key, plus the worst case of the sshd drop-ins (see prepare.yml).
+# A fresh Ubuntu 24.04 VM as it boots for the soak: only openssh, python3,
+# root's key and no apt package lists, plus the worst case of the sshd
+# drop-ins (see prepare.yml).
 # Sequence as the default scenario: --check on the fresh host, converge,
 # idempotence, verify. docker runs inside the privileged test container, so
 # its data directories are volumes (overlayfs cannot sit on overlayfs).
@@ -8,8 +9,8 @@ driver:
   name: docker
 platforms:
   - name: soak-noble
-    image: host-baseline-test:noble
-    dockerfile: ../default/Dockerfile.j2
+    image: host-baseline-fresh:noble
+    dockerfile: Dockerfile.j2
     pre_build_image: false
     command: /lib/systemd/systemd
     privileged: true
