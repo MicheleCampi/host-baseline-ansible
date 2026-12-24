@@ -41,4 +41,6 @@ that does what cloud-init does today, with the same values:
   EKS repository after the first soak ends, not before.
 - The soak host that is running now is not touched, not even read, until its
   soak ends.
-- Tested in CI only. It counts as applied after a first real run on a VM.
+- Tested in CI, and applied to a throwaway Hetzner VM on 2026-12-24
+  ([evidence](../evidence/2026-12-24-first-real-run.md)). The soak itself has
+  not run yet on a host set up this way.
