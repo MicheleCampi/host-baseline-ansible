@@ -1,0 +1,19 @@
+---
+# What the soak host of the EKS repository gets from cloud-init today
+# (experiments/soak/host/cloud-init.yaml): the same packages, the same
+# inotify limits for kind, the same working directory. kind, kubectl, cosign,
+# helm and kustomize stay with `run.sh tools`, pinned by SHA-256 there, so the
+# versions live in one place only.
+soak_host_packages:
+  - docker.io
+  - git
+  - jq
+  - curl
+  - python3-venv
+  - python3-yaml
+  - unattended-upgrades
+soak_host_sysctl_path: /etc/sysctl.d/90-kind.conf
+soak_host_sysctl:
+  fs.inotify.max_user_watches: 524288
+  fs.inotify.max_user_instances: 512
+soak_host_dir: /srv/soak

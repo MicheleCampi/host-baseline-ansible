@@ -1,0 +1,6 @@
+# {{ ansible_managed }}
+# kind runs one kubelet per node container; the default inotify limits are
+# too low for four nodes plus the workloads of the soak.
+{% for key, value in soak_host_sysctl.items() %}
+{{ key }} = {{ value }}
+{% endfor %}

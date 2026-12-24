@@ -1,0 +1,4 @@
+---
+- name: Load the kind sysctl file
+  ansible.builtin.command: sysctl -p {{ soak_host_sysctl_path }}
+  changed_when: true

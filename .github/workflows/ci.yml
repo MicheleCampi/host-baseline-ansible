@@ -36,7 +36,7 @@ jobs:
       - name: Syntax of every playbook
         run: |
           cp inventory/hosts.example.yml inventory/hosts.yml
-          ansible-playbook --syntax-check playbooks/site.yml playbooks/audit.yml
+          ansible-playbook --syntax-check playbooks/site.yml playbooks/audit.yml playbooks/soak-host.yml
 
   molecule:
     # Throwaway Ubuntu 24.04 container with systemd: --check on a hand-made
@@ -72,8 +72,13 @@ jobs:
           pip install -r /tmp/requirements.txt "ansible-core==${ANSIBLE_CORE}"
           ansible --version | head -1
           ansible-galaxy collection install -r requirements.yml
-      - name: molecule test
+      - name: molecule test (hand-hardened host)
         env:
           PY_COLORS: "1"
           ANSIBLE_FORCE_COLOR: "1"
         run: molecule test
+      - name: molecule test (fresh VM to soak host)
+        env:
+          PY_COLORS: "1"
+          ANSIBLE_FORCE_COLOR: "1"
+        run: molecule test -s soak-host

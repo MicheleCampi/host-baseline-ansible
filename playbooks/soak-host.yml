@@ -1,0 +1,14 @@
+---
+# A fresh Ubuntu 24.04 VM to the state the soak of the EKS repository needs
+# (experiments/soak): the host baseline (key-only SSH, fail2ban, updates
+# without reboot, docker held back), then docker, the inotify limits for kind
+# and /srv/soak. After this, `run.sh tools` installs the pinned binaries.
+- name: Host baseline
+  ansible.builtin.import_playbook: site.yml
+
+- name: Soak host
+  hosts: all
+  become: true
+  roles:
+    - role: soak_host
+      tags: [soak]

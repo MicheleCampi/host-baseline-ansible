@@ -1,0 +1,89 @@
+---
+# What run.sh of the soak takes for granted on its host, proven on the
+# converged container, plus the baseline's SSH values.
+- name: Verify the soak host
+  hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Read the effective sshd values
+      ansible.builtin.command: /usr/sbin/sshd -T
+      register: verify_sshd
+      changed_when: false
+
+    - name: Key-only SSH, whatever 50- and 90- files say
+      ansible.builtin.assert:
+        that:
+          - "'passwordauthentication no' in verify_sshd.stdout_lines"
+          - "'kbdinteractiveauthentication no' in verify_sshd.stdout_lines"
+          - "'permitrootlogin without-password' in verify_sshd.stdout_lines"
+
+    - name: Root still logs in with its key
+      ansible.builtin.command: >-
+        ssh -i /root/.ssh/molecule_key -o StrictHostKeyChecking=no
+        -o PasswordAuthentication=no -o BatchMode=yes root@127.0.0.1 true
+      changed_when: false
+
+    - name: Read the docker unit
+      ansible.builtin.systemd_service:
+        name: docker
+      register: verify_docker_unit
+
+    - name: Docker is enabled at boot and running
+      ansible.builtin.assert:
+        that:
+          - verify_docker_unit.status.UnitFileState == 'enabled'
+          - verify_docker_unit.status.ActiveState == 'active'
+
+    - name: Docker runs a container (kind's nodes are containers)
+      ansible.builtin.command: >-
+        docker run --rm
+        docker.io/library/hello-world@sha256:8c1bdbe92e92a6c632bd8ece95b3547a40c7607df1e44fd91f649a030a4abdd1
+      register: verify_hello
+      changed_when: false
+
+    - name: The container printed its greeting
+      ansible.builtin.assert:
+        that: verify_hello.stdout is search('Hello from Docker!')
+
+    - name: Read the inotify limits the kernel uses
+      ansible.builtin.command: sysctl -n fs.inotify.max_user_watches fs.inotify.max_user_instances
+      register: verify_sysctl
+      changed_when: false
+
+    - name: The limits kind needs are in force
+      ansible.builtin.assert:
+        that: verify_sysctl.stdout_lines == ['524288', '512']
+
+    - name: The tools run.sh calls before its own installs are there
+      ansible.builtin.command: "{{ item }}"
+      loop:
+        - curl --version
+        - sha256sum --version
+        - jq --version
+        - git --version
+        - python3 -c "import yaml"
+      changed_when: false
+
+    - name: A Python venv can be made, as run.sh tools does in /srv/soak
+      ansible.builtin.command: python3 -m venv /srv/soak/venv-probe
+      args:
+        creates: /srv/soak/venv-probe/bin/python
+
+    - name: Remove the probe venv
+      ansible.builtin.file:
+        path: /srv/soak/venv-probe
+        state: absent
+
+    - name: Read the apt configuration
+      ansible.builtin.command: apt-config dump
+      register: verify_apt
+      changed_when: false
+
+    - name: Updates install, never reboot, and leave docker and containerd alone
+      ansible.builtin.assert:
+        that:
+          - verify_apt.stdout is search('APT::Periodic::Unattended-Upgrade "1";')
+          - verify_apt.stdout is search('Unattended-Upgrade::Automatic-Reboot "false";')
+          - >-
+            verify_apt.stdout is search('Unattended-Upgrade::Package-Blacklist:: "docker.io";')

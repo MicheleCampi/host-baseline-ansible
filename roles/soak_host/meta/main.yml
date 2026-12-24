@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  author: Michele Campi
+  description: Host ready for the kind soak of the EKS repository (docker, inotify, work dir)
+  license: Apache-2.0
+  min_ansible_version: "2.17"
+  platforms:
+    - name: Ubuntu
+      versions: [noble]
+  galaxy_tags: [docker, kind, soak]
+dependencies: []
