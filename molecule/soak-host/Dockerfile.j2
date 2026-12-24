@@ -1,0 +1,11 @@
+# Test image only, as a fresh cloud VM boots: python3-apt as on Ubuntu server
+# images, and NO apt package lists (a fresh Hetzner Ubuntu 24.04 VM has none:
+# found by the first real --check on 2026-12-24).
+FROM docker.io/library/ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
+ENV container=docker DEBIAN_FRONTEND=noninteractive
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends systemd systemd-sysv openssh-server openssh-client sshpass python3 python3-apt sudo iproute2 ca-certificates \
+ && rm -f /lib/systemd/system/multi-user.target.wants/getty.target \
+ && rm -rf /var/lib/apt/lists/*
+STOPSIGNAL SIGRTMIN+3
+CMD ["/lib/systemd/systemd"]

@@ -17,6 +17,22 @@
           --check needs python3-apt on the host (Ubuntu server images ship it).
           Nothing was changed. Install python3-apt, then run --check again.
         quiet: true
+
+    # A fresh cloud VM boots with no apt package lists, and --check does not
+    # download them, so every package would look missing from the archive.
+    # Only in that case are the lists fetched, also in --check: it writes
+    # only apt's cache under /var/lib/apt/lists, no configuration.
+    - name: Look for apt package lists
+      ansible.builtin.find:
+        paths: /var/lib/apt/lists
+        patterns: "*_Packages"
+      register: baseline_apt_lists
+
+    - name: Fetch the apt package lists once on a host that has none
+      ansible.builtin.apt:
+        update_cache: true
+      check_mode: false
+      when: baseline_apt_lists.matched == 0
   roles:
     - role: ssh_hardening
       tags: [ssh]
