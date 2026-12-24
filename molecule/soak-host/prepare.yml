@@ -1,0 +1,56 @@
+---
+# A fresh VM as the soak's cloud-init leaves it today, in the worst case: its
+# own 90-soak.conf says PasswordAuthentication no, and a 50-cloud-init.conf
+# says yes. sshd keeps the first value it reads, so the 50- file would win.
+# Whether the real soak host has that 50- file is not known yet (it is read
+# only after the soak ends); the test assumes it does, the role must fix it
+# either way.
+- name: Prepare a fresh soak VM
+  hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Start sshd
+      ansible.builtin.systemd_service:
+        name: ssh
+        state: started
+        enabled: true
+
+    - name: Drop-in as cloud-init writes it when password login is allowed
+      ansible.builtin.copy:
+        dest: /etc/ssh/sshd_config.d/50-cloud-init.conf
+        content: "PasswordAuthentication yes\n"
+        mode: "0600"
+
+    - name: Drop-in as the soak's cloud-init writes it
+      ansible.builtin.copy:
+        dest: /etc/ssh/sshd_config.d/90-soak.conf
+        content: |
+          PasswordAuthentication no
+          PermitRootLogin prohibit-password
+        mode: "0644"
+
+    - name: Reload sshd with these files
+      ansible.builtin.systemd_service:
+        name: ssh
+        state: reloaded
+
+    - name: Key pair for root, as the key Terraform gives the VM
+      ansible.builtin.command: ssh-keygen -q -t ed25519 -N "" -f /root/.ssh/molecule_key
+      args:
+        creates: /root/.ssh/molecule_key
+
+    - name: Authorize root's key
+      ansible.builtin.shell: cat /root/.ssh/molecule_key.pub > /root/.ssh/authorized_keys && chmod 600 /root/.ssh/authorized_keys
+      changed_when: true
+
+    - name: Read the effective setting
+      ansible.builtin.command: /usr/sbin/sshd -T
+      register: prepare_sshd
+      changed_when: false
+
+    - name: The worst case is real - passwords are on despite 90-soak.conf
+      ansible.builtin.assert:
+        that:
+          - "'passwordauthentication yes' in prepare_sshd.stdout_lines"
+        fail_msg: The test host does not reproduce the worst case; the test would prove less.

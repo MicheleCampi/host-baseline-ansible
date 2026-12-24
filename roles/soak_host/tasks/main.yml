@@ -1,0 +1,67 @@
+---
+- name: Install the packages the soak needs
+  ansible.builtin.apt:
+    name: "{{ soak_host_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  register: soak_host_install
+
+- name: Write the inotify limits for kind
+  ansible.builtin.template:
+    src: 90-kind.conf.j2
+    dest: "{{ soak_host_sysctl_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Load the kind sysctl file
+
+# In --check mode on a fresh host docker is not installed yet: there is no
+# unit to look at, and the install above already shows the change.
+- name: Keep docker enabled and running
+  ansible.builtin.systemd_service:
+    name: docker
+    enabled: true
+    state: started
+  when: not (ansible_check_mode and soak_host_install is changed)
+
+- name: Create the soak working directory
+  ansible.builtin.file:
+    path: "{{ soak_host_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Load the sysctl values now if the file changed
+  ansible.builtin.meta: flush_handlers
+
+- name: Read the inotify limits the kernel uses
+  ansible.builtin.slurp:
+    src: /proc/sys/{{ item | replace('.', '/') }}
+  loop: "{{ soak_host_sysctl.keys() | list }}"
+  register: soak_host_proc
+
+- name: Prove the kernel uses the wanted limits
+  ansible.builtin.assert:
+    that: (item.content | b64decode | trim | int) == (soak_host_sysctl[item.item] | int)
+    fail_msg: "{{ item.item }} is {{ item.content | b64decode | trim }}, wanted {{ soak_host_sysctl[item.item] }}"
+    quiet: true
+  loop: "{{ soak_host_proc.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: not ansible_check_mode
+
+- name: Ask docker for its server version
+  ansible.builtin.command: docker info --format {{ '{{' }}.ServerVersion{{ '}}' }}
+  register: soak_host_docker
+  changed_when: false
+  check_mode: false
+  when: not (ansible_check_mode and soak_host_install is changed)
+
+- name: Prove docker answers
+  ansible.builtin.assert:
+    that: soak_host_docker.stdout | length > 0
+    fail_msg: "docker does not answer: {{ soak_host_docker.stderr | default('') }}"
+    quiet: true
+  when: soak_host_docker is not skipped

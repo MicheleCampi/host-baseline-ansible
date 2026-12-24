@@ -12,7 +12,9 @@ by hand on 2026-11-15) and the short-lived soak host of
 
 Status (2026-12-23): tested in CI and checked with `--check --diff` on the
 real working VM (no SSH drift: the effective sshd values already match);
-not yet applied to any real host.
+not yet applied to any real host. The soak host playbook
+(`playbooks/soak-host.yml`, below) is tested in CI only: it has not run on a
+real VM yet.
 
 How it is built: the code is written by an AI agent (Claude); I design,
 decide, review and merge every change, and I run it on my machines.
@@ -31,22 +33,47 @@ decide, review and merge every change, and I run it on my machines.
 | fail2ban counts failed logins, not just "runs" | `verify.yml`: three logins as a user that does not exist; the jail shows `Total failed: 3`, `Currently banned: 0` (maxretry 5) |
 | apt reads the update settings that were written | `apt-config dump` shows the daily upgrade, `Automatic-Reboot "false"` and the held-back container runtime |
 
+### A fresh VM to a soak host
+
+`playbooks/soak-host.yml` is the baseline above plus the role `soak_host`:
+what the soak of eks-llm-inference-platform (`experiments/soak`) gets today
+from cloud-init, so that the next soak VM is set up by this code instead.
+
+| Claim | Proved by |
+|---|---|
+| On a fresh VM where `90-soak.conf` says `no` and a `50-cloud-init.conf` says `yes`, passwords end up off | `molecule/soak-host/prepare.yml` builds that VM and shows `passwordauthentication yes`; `verify.yml` shows `no` and a root key login working. Whether the real soak host has that 50- file is not known yet: it is read only after the soak ends |
+| Docker is installed, enabled at boot, and runs containers (kind's nodes are containers) | `verify.yml`: the docker unit is `enabled` and `active`; `docker run` of `hello-world` pinned by digest prints its greeting |
+| The inotify limits kind needs are in force, not only written | the role reads `/proc/sys` after loading the file; `verify.yml`: `sysctl -n` shows 524288 and 512 |
+| What `run.sh` calls before its own installs is there | `verify.yml`: curl, sha256sum, jq, git, Python `yaml`, and a venv made in `/srv/soak` |
+| Updates never reboot the host during a soak, and leave docker and containerd alone | `apt-config dump` as in the baseline |
+| `--check` on the fresh VM and a second run | the same `check` and `idempotence` steps as the default scenario |
+
+The pinned binaries (kind, kubectl, cosign, helm, kustomize) are not
+installed here: `run.sh tools` installs them with their SHA-256, from
+`versions.env`, so each version lives in one place only.
+[ADR 0002](docs/adr/0002-soak-host-from-ansible.md) says why.
+
 All of it runs in CI on every pull request (`.github/workflows/ci.yml`):
 yamllint, ansible-lint with the `production` profile, and `molecule test` on
-an Ubuntu 24.04 container with systemd as PID 1, with two controllers:
+Ubuntu 24.04 containers with systemd as PID 1 (two scenarios: a
+hand-hardened host, and a fresh VM to a soak host), with two controllers:
 ansible-core 2.22.1 on Python 3.13, and 2.21.7 on Python 3.12 (what an
-Ubuntu 24.04 host runs with its own Python). Also run by hand with
-ansible-core 2.17.14 on Python 3.12 (check, converge, idempotence, verify).
+Ubuntu 24.04 host runs with its own Python). The default scenario was also
+run by hand with ansible-core 2.17.14 on Python 3.12 (check, converge,
+idempotence, verify).
 
 ## Layout
 
 ```
 playbooks/site.yml        apply the baseline (roles below)
 playbooks/audit.yml       read-only report of what a host really runs
+playbooks/soak-host.yml   baseline + soak_host: a fresh VM ready for the soak
 roles/ssh_hardening       00-hardening.conf, lockout guard, sshd -T proof
 roles/fail2ban            sshd jail on the systemd journal
 roles/unattended_upgrades daily security updates, no reboot, runtime held back
-molecule/default          the throwaway test host and its checks
+roles/soak_host           docker, inotify limits for kind, /srv/soak
+molecule/default          throwaway hand-hardened host and its checks
+molecule/soak-host        throwaway fresh VM, converged to a soak host
 docs/adr/                 why each choice
 docs/runbook-first-run.md first run on a real machine: audit, then --check only
 ```
@@ -59,6 +86,7 @@ cp inventory/hosts.example.yml inventory/hosts.yml   # git-ignored: aliases only
 ansible-playbook playbooks/audit.yml                  # read-only
 ansible-playbook playbooks/site.yml --check --diff    # shows, changes nothing
 molecule test                                         # the full test, needs Docker
+molecule test -s soak-host                            # fresh VM to soak host
 ```
 
 On a real machine, follow [docs/runbook-first-run.md](docs/runbook-first-run.md):
@@ -75,7 +103,10 @@ reports are written under `reports/`, which git ignores.
   source address; and on the working VM a firewall mistake would also cut
   the only path to other hosts that accept SSH from it. It comes later, with
   its own ADR and a console-access fallback, not as a default.
-- **Tool installation** (Docker, kind, Terraform...). Versions of those are
-  pinned per experiment in the platform repositories.
+- **Pinned tools** (kind, kubectl, cosign, helm, Terraform...). Their
+  versions and SHA-256 are pinned per experiment in the platform
+  repositories; Docker comes from Ubuntu, as on the soak host today.
+- **The first run on the soak host that is running now.** It is not touched
+  until its soak ends; the playbook is for the next soak VM.
 
 License: Apache-2.0.

@@ -1,0 +1,47 @@
+---
+# A fresh Ubuntu 24.04 VM as it boots for the soak: only openssh, python3 and
+# root's key, plus the worst case of the sshd drop-ins (see prepare.yml).
+# Sequence as the default scenario: --check on the fresh host, converge,
+# idempotence, verify. docker runs inside the privileged test container, so
+# its data directories are volumes (overlayfs cannot sit on overlayfs).
+driver:
+  name: docker
+platforms:
+  - name: soak-noble
+    image: host-baseline-test:noble
+    dockerfile: ../default/Dockerfile.j2
+    pre_build_image: false
+    command: /lib/systemd/systemd
+    privileged: true
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+      - /var/lib/docker
+      - /var/lib/containerd
+    tmpfs:
+      - /run
+      - /run/lock
+provisioner:
+  name: ansible
+  env:
+    ANSIBLE_ROLES_PATH: ${MOLECULE_PROJECT_DIRECTORY}/roles
+  playbooks:
+    converge: ../../playbooks/soak-host.yml
+    check: ../../playbooks/soak-host.yml
+  inventory:
+    host_vars:
+      soak-noble:
+        ssh_hardening_login_user: root
+scenario:
+  test_sequence:
+    - destroy
+    - syntax
+    - create
+    - prepare
+    - check
+    - converge
+    - idempotence
+    - verify
+    - destroy
+verifier:
+  name: ansible
